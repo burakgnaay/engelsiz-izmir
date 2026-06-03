@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from "react";
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fetchStations, hesaplaDurum, fetchAnnouncements } from "./firestoreService";
@@ -26,110 +26,121 @@ export function AppProvider({ children }) {
   const durumYazisi = (d) =>
     d === "calisiyor" ? "Çalışıyor" : d === "calismıyor" ? "Çalışmıyor" : "Bilinmiyor";
 
+  // Favori durak durum değişikliği + duyuru kontrolü.
+  // Hem AppState "active" geçişinde hem de HomeScreen focus'unda çağrılır.
+  const checkFavoriNotifications = useCallback(async () => {
+    try {
+      const phone = userRef.current.phone;
+      if (!phone) return;
+
+      const bildirimAcik = await AsyncStorage.getItem(`bildirim_favori_${phone}`);
+      if (bildirimAcik !== "true") return;
+
+      const mevcutFavoriler = favoritesRef.current;
+      if (mevcutFavoriler.length === 0) return;
+
+      const sonDurumRaw = await AsyncStorage.getItem(`favori_son_durum_${phone}`);
+      const sonDurum = sonDurumRaw ? JSON.parse(sonDurumRaw) : {};
+
+      const tumDuraklar = await fetchStations();
+      const degisiklikler = [];
+      const yeniDurum = {};
+
+      for (const fav of mevcutFavoriler) {
+        const guncel = tumDuraklar.find((s) => s.id === fav.id);
+        if (!guncel) continue;
+
+        const asansorSonuc = hesaplaDurum(guncel.asansor, guncel.asansorOylar, guncel.asansorOylarTarihi);
+        const merdivenSonuc = hesaplaDurum(guncel.yuruyenMerdiven, guncel.yuruyenMerdivenOylar, guncel.yuruyenMerdivenOylarTarihi);
+
+        yeniDurum[fav.id] = {
+          asansor: asansorSonuc.durum,
+          yuruyenMerdiven: merdivenSonuc.durum,
+        };
+
+        const onceki = sonDurum[fav.id];
+        if (!onceki) continue; // İlk kayıt — referans olarak sakla, bildirim gönderme
+
+        if (onceki.asansor !== asansorSonuc.durum) {
+          degisiklikler.push(`${guncel.name}: Asansör → ${durumYazisi(asansorSonuc.durum)}`);
+        }
+        if (onceki.yuruyenMerdiven !== merdivenSonuc.durum) {
+          degisiklikler.push(`${guncel.name}: Y. Merdiven → ${durumYazisi(merdivenSonuc.durum)}`);
+        }
+      }
+
+      await AsyncStorage.setItem(`favori_son_durum_${phone}`, JSON.stringify(yeniDurum));
+
+      if (degisiklikler.length > 0) {
+        setBildirimler((prev) => {
+          // Aynı bildirimi tekrar ekleme
+          const yeniLer = degisiklikler.filter((d) => !prev.includes(d));
+          return yeniLer.length > 0 ? [...prev, ...yeniLer] : prev;
+        });
+      }
+
+      // Duyuru kontrolü — favori durak adı geçen yeni duyurular
+      const gorulduRaw = await AsyncStorage.getItem(`duyuru_goruldu_${phone}`);
+      const gorulduIds = gorulduRaw ? JSON.parse(gorulduRaw) : [];
+
+      const duyurular = await fetchAnnouncements();
+      const favoriIsimler = mevcutFavoriler.map((f) => f.name.toLocaleLowerCase("tr-TR"));
+
+      const duyuruBildirimleri = [];
+      const yeniGorulduIds = [...gorulduIds];
+
+      for (const duyuru of duyurular) {
+        if (gorulduIds.includes(String(duyuru.id))) continue;
+        yeniGorulduIds.push(String(duyuru.id));
+
+        const metin = `${duyuru.title} ${duyuru.desc}`.toLocaleLowerCase("tr-TR");
+        const eslesen = favoriIsimler.some((isim) => metin.includes(isim));
+        if (eslesen) {
+          duyuruBildirimleri.push(`📢 ${duyuru.title}`);
+        }
+      }
+
+      await AsyncStorage.setItem(`duyuru_goruldu_${phone}`, JSON.stringify(yeniGorulduIds));
+
+      if (duyuruBildirimleri.length > 0) {
+        setBildirimler((prev) => {
+          const yeniLer = duyuruBildirimleri.filter((d) => !prev.includes(d));
+          return yeniLer.length > 0 ? [...prev, ...yeniLer] : prev;
+        });
+
+        // Profilde kayıtlı mail varsa EmailJS ile gönder
+        try {
+          const profilRaw = await AsyncStorage.getItem(`profilBilgileri_${phone}`);
+          const profil = profilRaw ? JSON.parse(profilRaw) : null;
+          if (profil?.eposta) {
+            await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                service_id: "service_ekxtk8q",
+                template_id: "template_duyuru",
+                user_id: "SzwUKF4R6-oBk21zB",
+                accessToken: "FszL1cD80naEVPLChmGdl",
+                template_params: {
+                  to_email: profil.eposta,
+                  from_name: "Erişim Hat",
+                  announcements: duyuruBildirimleri.join("\n"),
+                },
+              }),
+            });
+          }
+        } catch (e) {}
+      }
+    } catch (e) {}
+  }, []);
+
   useEffect(() => {
-    const handleAppStateChange = async (nextState) => {
-      if (nextState !== "active") return;
-      try {
-        const phone = userRef.current.phone;
-        if (!phone) return;
-
-        const bildirimAcik = await AsyncStorage.getItem(`bildirim_favori_${phone}`);
-        if (bildirimAcik !== "true") return;
-
-        const mevcutFavoriler = favoritesRef.current;
-        if (mevcutFavoriler.length === 0) return;
-
-        const sonDurumRaw = await AsyncStorage.getItem(`favori_son_durum_${phone}`);
-        const sonDurum = sonDurumRaw ? JSON.parse(sonDurumRaw) : {};
-
-        const tumDuraklar = await fetchStations();
-        const degisiklikler = [];
-        const yeniDurum = {};
-
-        for (const fav of mevcutFavoriler) {
-          const guncel = tumDuraklar.find((s) => s.id === fav.id);
-          if (!guncel) continue;
-
-          const asansorSonuc = hesaplaDurum(guncel.asansor, guncel.asansorOylar, guncel.asansorOylarTarihi);
-          const merdivenSonuc = hesaplaDurum(guncel.yuruyenMerdiven, guncel.yuruyenMerdivenOylar, guncel.yuruyenMerdivenOylarTarihi);
-
-          yeniDurum[fav.id] = {
-            asansor: asansorSonuc.durum,
-            yuruyenMerdiven: merdivenSonuc.durum,
-          };
-
-          const onceki = sonDurum[fav.id];
-          if (!onceki) continue;
-
-          if (onceki.asansor !== asansorSonuc.durum) {
-            degisiklikler.push(`${guncel.name}: Asansör → ${durumYazisi(asansorSonuc.durum)}`);
-          }
-          if (onceki.yuruyenMerdiven !== merdivenSonuc.durum) {
-            degisiklikler.push(`${guncel.name}: Y. Merdiven → ${durumYazisi(merdivenSonuc.durum)}`);
-          }
-        }
-
-        await AsyncStorage.setItem(`favori_son_durum_${phone}`, JSON.stringify(yeniDurum));
-
-        if (degisiklikler.length > 0) {
-          setBildirimler((prev) => [...prev, ...degisiklikler]);
-        }
-
-        // Duyuru kontrolü — favori durak adı geçen yeni duyurular
-        const gorulduRaw = await AsyncStorage.getItem(`duyuru_goruldu_${phone}`);
-        const gorulduIds = gorulduRaw ? JSON.parse(gorulduRaw) : [];
-
-        const duyurular = await fetchAnnouncements();
-        const favoriIsimler = mevcutFavoriler.map((f) => f.name.toLocaleLowerCase("tr-TR"));
-
-        const duyuruBildirimleri = [];
-        const yeniGorulduIds = [...gorulduIds];
-
-        for (const duyuru of duyurular) {
-          if (gorulduIds.includes(String(duyuru.id))) continue;
-          yeniGorulduIds.push(String(duyuru.id));
-
-          const metin = `${duyuru.title} ${duyuru.desc}`.toLocaleLowerCase("tr-TR");
-          const eslesen = favoriIsimler.some((isim) => metin.includes(isim));
-          if (eslesen) {
-            duyuruBildirimleri.push(`📢 ${duyuru.title}`);
-          }
-        }
-
-        await AsyncStorage.setItem(`duyuru_goruldu_${phone}`, JSON.stringify(yeniGorulduIds));
-
-        if (duyuruBildirimleri.length > 0) {
-          setBildirimler((prev) => [...prev, ...duyuruBildirimleri]);
-
-          // Profilde kayıtlı mail varsa EmailJS ile gönder
-          try {
-            const profilRaw = await AsyncStorage.getItem(`profilBilgileri_${phone}`);
-            const profil = profilRaw ? JSON.parse(profilRaw) : null;
-            if (profil?.eposta) {
-              await fetch("https://api.emailjs.com/api/v1.0/email/send", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  service_id: "service_ekxtk8q",
-                  template_id: "template_duyuru",
-                  user_id: "SzwUKF4R6-oBk21zB",
-                  accessToken: "FszL1cD80naEVPLChmGdl",
-                  template_params: {
-                    to_email: profil.eposta,
-                    from_name: "Erişim Hat",
-                    announcements: duyuruBildirimleri.join("\n"),
-                  },
-                }),
-              });
-            }
-          } catch (e) {}
-        }
-      } catch (e) {}
+    const handleAppStateChange = (nextState) => {
+      if (nextState === "active") checkFavoriNotifications();
     };
-
     const subscription = AppState.addEventListener("change", handleAppStateChange);
     return () => subscription.remove();
-  }, []);
+  }, [checkFavoriNotifications]);
 
   useEffect(() => {
     const loadSession = async () => {
@@ -241,6 +252,7 @@ export function AppProvider({ children }) {
         setProfilBilgileri,
         bildirimler,
         bildirimlerTemizle,
+        checkFavoriNotifications,
       }}
     >
       {children}

@@ -22,7 +22,7 @@ function haversineDistance(lat1, lon1, lat2, lon2) {
 }
 
 export default function HomeScreen() {
-  const { bildirimler, bildirimlerTemizle } = useApp();
+  const { bildirimler, bildirimlerTemizle, checkFavoriNotifications } = useApp();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('Hepsi');
   const [stations, setStations] = useState([]);
@@ -42,7 +42,8 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     loadStations();
-  }, [loadStations]));
+    checkFavoriNotifications();
+  }, [loadStations, checkFavoriNotifications]));
 
   const handleNearby = async () => {
     const { status } = await Location.requestForegroundPermissionsAsync();
