@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**ErisimHat** is a React Native + Expo mobile app that shows real-time accessibility status (elevators/escalators) of İzmir Metro and İZBAN train stations. It is a Turkish-language demo app.
+**Engelsiz İzmir** is a React Native + Expo mobile app that shows real-time accessibility status (elevators/escalators) of İzmir Metro and İZBAN train stations. It is a Turkish-language demo app.
 
 ## Commands
 

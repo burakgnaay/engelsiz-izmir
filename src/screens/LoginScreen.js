@@ -48,7 +48,7 @@ export default function LoginScreen({ navigation }) {
             <View style={styles.logoContainer}>
               <Ionicons name="train" size={40} color="#fff" />
             </View>
-            <Text style={styles.appName}>Erişim Hat</Text>
+            <Text style={styles.appName}>Engelsiz İzmir</Text>
             <Text style={styles.appTagline}>
               İzmir Metro & İZBAN Erişilebilirlik
             </Text>

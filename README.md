@@ -1,4 +1,4 @@
-# 🚇 Erişim Hat — İzmir Metro & İZBAN Erişilebilirlik Uygulaması
+# 🚇 Engelsiz İzmir — İzmir Metro & İZBAN Erişilebilirlik Uygulaması
 
 Hocaya sunum için hazırlanmış tam fonksiyonlu React Native / Expo demo uygulaması.
 

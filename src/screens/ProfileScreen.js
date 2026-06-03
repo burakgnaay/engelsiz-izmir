@@ -26,7 +26,7 @@ const showAlert = (title, message, buttons) => {
   }
 };
 
-const KVKK_TEXT = `Erişim Hat uygulaması olarak, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") kapsamında kişisel verilerinizin işlenmesine ilişkin sizi bilgilendirmek istiyoruz.
+const KVKK_TEXT = `Engelsiz İzmir uygulaması olarak, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") kapsamında kişisel verilerinizin işlenmesine ilişkin sizi bilgilendirmek istiyoruz.
 
 VERİ SORUMLUSU
 İzmir Büyükşehir Belediyesi ve bağlı kuruluşları veri sorumlusu sıfatıyla hareket etmektedir.

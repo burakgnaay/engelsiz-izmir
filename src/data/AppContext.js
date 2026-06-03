@@ -123,7 +123,7 @@ export function AppProvider({ children }) {
                 accessToken: "FszL1cD80naEVPLChmGdl",
                 template_params: {
                   to_email: profil.eposta,
-                  from_name: "Erişim Hat",
+                  from_name: "Engelsiz İzmir",
                   announcements: duyuruBildirimleri.join("\n"),
                 },
               }),
